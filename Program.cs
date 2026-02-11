@@ -9,8 +9,6 @@ builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
 
-app.MapGet("/", () => "MusicStoreGenerator API is running.");
-
 app.UseHttpsRedirection();
 
 app.UseAuthorization();
@@ -20,5 +18,7 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.MapControllers();
+
+app.MapGet("/", () => "MusicStoreGenerator API is running.");
 
 app.Run();
