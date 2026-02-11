@@ -1,0 +1,306 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8" />
+    <title>Music Store</title>
+    <link rel="stylesheet" href="css/site.css" />
+</head>
+<body>
+
+    <div class="toolbar">
+        <select id="locale">
+            <option value="en">English (US)</option>
+            <option value="fr">French (FR)</option>
+        </select>
+
+        <input type="number" id="seed" value="1" />
+        <button onclick="randomSeed()">Random</button>
+
+        <input type="range" id="likes" min="0" max="10" step="0.1" value="0" />
+        <span id="likesValue">0</span>
+
+        <div class="segmented">
+            <button class="active" onclick="switchView('table', this)">Table</button>
+            <button onclick="switchView('gallery', this)">Gallery</button>
+        </div>
+    </div>
+
+    <!-- TABLE VIEW -->
+    <div id="tableView">
+        <table>
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Song</th>
+                    <th>Artist</th>
+                    <th>Album</th>
+                    <th>Genre</th>
+                    <th>Likes</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+        </table>
+
+        <div style="margin-top:20px;">
+            <button onclick="prevPage()">Prev</button>
+            <span id="pageNumber">1</span>
+            <button onclick="nextPage()">Next</button>
+        </div>
+    </div>
+
+    <!-- GALLERY VIEW -->
+    <div id="galleryView" style="display:none; height:80vh; overflow-y:auto;">
+        <div id="galleryContainer" class="gallery-grid"></div>
+    </div>
+
+    <script>
+        let currentView = "table";
+        let page = 1;
+        const pageSize = 20;
+        let isLoading = false;
+
+        const localeEl = document.getElementById("locale");
+        const seedEl = document.getElementById("seed");
+        const likesEl = document.getElementById("likes");
+        const likesValueEl = document.getElementById("likesValue");
+        const galleryView = document.getElementById("galleryView");
+
+        galleryView.addEventListener("scroll", () => {
+            if (currentView !== "gallery") return;
+
+            if (galleryView.scrollTop + galleryView.clientHeight >= galleryView.scrollHeight - 100) {
+                loadGalleryBatch();
+            }
+        });
+
+        localeEl.addEventListener("change", resetAndLoad);
+        seedEl.addEventListener("input", resetAndLoad);
+        likesEl.addEventListener("input", () => {
+            likesValueEl.innerText = likesEl.value;
+            resetAndLoad();
+        });
+
+        function randomSeed() {
+            seedEl.value = Math.floor(Math.random() * 1000000000);
+            resetAndLoad();
+        }
+
+        function switchView(view, buttonElement) {
+            stopAllAudio();
+            currentView = view;
+            page = 1;
+            window.scrollTo(0, 0);
+
+            document.getElementById("tableView").style.display =
+                view === "table" ? "block" : "none";
+
+            document.getElementById("galleryView").style.display =
+                view === "gallery" ? "block" : "none";
+
+            document.querySelectorAll(".toolbar button")
+                .forEach(b => b.classList.remove("active"));
+
+            if (buttonElement) {
+                buttonElement.classList.add("active");
+            }
+
+            if (view === "gallery") {
+                document.getElementById("galleryContainer").innerHTML = "";
+                loadGalleryBatch();
+            } else {
+                loadTable();
+            }
+        }
+
+        function prevPage() {
+            if (page > 1 && currentView === "table") {
+                page--;
+                loadTable();
+            }
+        }
+
+        function nextPage() {
+            if (currentView === "table") {
+                page++;
+                loadTable();
+            }
+        }
+
+        function resetAndLoad() {
+            stopAllAudio();
+            page = 1;
+            window.scrollTo(0, 0);
+
+            if (currentView === "gallery") {
+                document.getElementById("galleryContainer").innerHTML = "";
+                loadGalleryBatch();
+            } else {
+                loadTable();
+            }
+        }
+
+        async function loadTable() {
+            const data = await fetchData();
+            const currentSeed = seedEl.value;
+
+            const tbody = document.getElementById("tableBody");
+            tbody.innerHTML = "";
+
+            data.forEach(song => {
+                const row = `
+                    <tr onclick="toggleDetails(${song.index})" style="cursor:pointer;">
+                        <td>${song.index}</td>
+                        <td>${song.title}</td>
+                        <td>${song.artist}</td>
+                        <td>${song.album}</td>
+                        <td>${song.genre}</td>
+                        <td>${song.likes}</td>
+                    </tr>
+                    <tr id="details-${song.index}" class="details-row" style="display:none; background:#f9f9f9;">
+                        <td colspan="6">
+                            <img src="${song.coverUrl}"
+                                 width="150"
+                                 style="margin-bottom:10px;"
+                                 onclick="event.stopPropagation()" />
+                            <br/>
+                            <audio controls
+                                   preload="none"
+                                   data-seed="${currentSeed}"
+                                   data-index="${song.index}"
+                                   onclick="event.stopPropagation()">
+                            </audio>
+                            <br/><br/>
+                            <strong>Review:</strong><br/>
+                            ${song.review}
+                        </td>
+                    </tr>
+                    `;
+                tbody.innerHTML += row;
+            });
+
+            document.getElementById("pageNumber").innerText = page;
+        }
+
+
+
+        async function loadGalleryBatch() {
+            if (isLoading) return;
+            isLoading = true;
+
+            const data = await fetchData();
+            const container = document.getElementById("galleryContainer");
+
+            data.forEach(song => {
+                const card = `
+                <div class="card">
+                    <img src="${song.coverUrl}" width="100%" style="margin-bottom:10px;" />
+                    <div class="card-title">${song.title}</div>
+                    <div>${song.artist}</div>
+                    <div>${song.album}</div>
+                    <div style="color:#666;">${song.genre}</div>
+                    <div style="margin-top:8px;">Likes: ${song.likes}</div>
+                    <button onclick="playFromGallery(${song.index})" style="margin-top:8px;">▶ Play</button>
+                </div>
+                `;
+                container.innerHTML += card;
+            });
+
+            page++;
+            isLoading = false;
+        }
+
+        let currentGalleryIndex = null;
+
+        function playFromGallery(index) {
+            const player = document.getElementById("globalPlayer");
+
+            // Если уже играет тот же — остановить
+            if (currentGalleryIndex === index) {
+                player.pause();
+                player.currentTime = 0;
+                player.style.display = "none";
+                currentGalleryIndex = null;
+                return;
+            }
+
+            const seed = seedEl.value;
+
+            player.src = `${window.location.origin}/api/audio?seed=${seed}&index=${index}`;
+            player.style.display = "block";
+            player.play();
+
+            currentGalleryIndex = index;
+        }
+
+
+        async function fetchData() {
+            const response = await fetch(
+                `/api/songs?page=${page}&pageSize=${pageSize}&seed=${seedEl.value}&locale=${localeEl.value}&likes=${likesEl.value}`
+            );
+            return await response.json();
+        }
+
+        let currentlyOpen = null;
+
+        function toggleDetails(index) {
+            const row = document.getElementById(`details-${index}`);
+
+            // Если открываем уже открытую — просто закрыть
+            if (row === currentlyOpen) {
+                closeRow(row);
+                currentlyOpen = null;
+                return;
+            }
+
+            // Закрыть предыдущую если есть
+            if (currentlyOpen) {
+                closeRow(currentlyOpen);
+            }
+
+            // Открываем новую
+            row.style.display = "table-row";
+            currentlyOpen = row;
+
+            const audio = row.querySelector("audio");
+
+            if (!audio.src) {
+                const seed = audio.dataset.seed;
+                const idx = audio.dataset.index;
+                audio.src = `${window.location.origin}/api/audio?seed=${seed}&index=${idx}`;
+            }
+        }
+
+        function closeRow(row) {
+            const audio = row.querySelector("audio");
+
+            if (audio) {
+                audio.pause();
+                audio.currentTime = 0;
+            }
+
+            row.style.display = "none";
+        }
+
+        function stopAllAudio() {
+            // Остановить глобальный плеер
+            const global = document.getElementById("globalPlayer");
+            if (global) {
+                global.pause();
+                global.currentTime = 0;
+                global.style.display = "none";
+            }
+
+            // Остановить все audio в таблице
+            document.querySelectorAll("audio").forEach(a => {
+                a.pause();
+                a.currentTime = 0;
+            });
+
+            currentGalleryIndex = null;
+        }
+
+        loadTable();
+    </script>
+    <audio id="globalPlayer" controls style="position:fixed; bottom:10px; right:10px; width:300px; display:none;"></audio>
+</body>
+</html>

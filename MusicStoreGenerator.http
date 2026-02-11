@@ -1,0 +1,6 @@
+@MusicStoreGenerator_HostAddress = http://localhost:5186
+
+GET {{MusicStoreGenerator_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
